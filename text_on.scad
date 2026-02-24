@@ -119,10 +119,19 @@ function rotation_for_character(size, spacing, r, rotate = 0) = (width_of_text_c
 
 function tm_rotation_for_partial_string(t, pos, size, font, spacing, r, rotate = 0) = (tm_width_of_partial_text_string(t, pos, size, font, spacing) / (internal_pi2 * r)) * 360 * (1 - abs(rotate) / 90);
 
-//Rotate 1/2 width of text if centering    
+// Angle to the visual center of character l: advance of chars 0..l-1 plus half advance of char l.
+// Using this (instead of just advance(0..l-1)) with halign="center" renders each character flush
+// against its neighbours regardless of proportional width, just as in normal left-aligned text.
+function tm_rotation_to_char_center(t, l, size, font, spacing, r) =
+    (tm_width_of_partial_text_string(t, l, size, font, spacing) + tm_width_of_text_char(t[l], size, font, spacing) / 2) / (internal_pi2 * r) * 360;
+
+//Rotate 1/2 width of text if centering
 //One less -- if we have a single char we are already centred..
 function rotation_for_center_text_string(t, size, spacing, r, rotate, center) = (center) ? (width_of_text_string_num_length(len(t) - 1, size, spacing) / 2 / (internal_pi2 * r) * 360) : 0;
 
+// With center-based positioning (tm_rotation_to_char_center), the string spans
+// [advance(0)/2 .. advance(0..n-1) - advance(n-1)/2], so advance(0..n-1)/2 is the best
+// simple approximation for the visual midpoint.
 function tm_rotation_for_center_text_string(t, size, font, spacing, r, rotate, center) = (center) ? (tm_width_of_text_string(t, size, font, spacing) / 2 / (internal_pi2 * r) * 360) : 0;
 
 //Rotate according to rotate and if centred text also 1/2 width of text
@@ -277,7 +286,7 @@ module text_on_circle(t = default_t,
     for(l = [0 : len(t) - 1]) {
         //TTB/BTT means no per letter rotation
         rotate_z_inner2 = -ccw_sign * 90 + (
-		internal_tm_avail ? ttb_btt_inaction * rtl_sign * ccw_sign * tm_rotation_for_partial_string(t, l, size, font, spacing, r - middle, rotate = 0)
+		internal_tm_avail ? ttb_btt_inaction * rtl_sign * ccw_sign * tm_rotation_to_char_center(t, l, size, font, spacing, r - middle)
 				  : ttb_btt_inaction * rtl_sign * ccw_sign * l * rotation_for_character(size, spacing, r - middle, rotate = 0));   //Bottom out=-270+r
         //TTB means we go toward center, BTT means away
         vert_x_offset = (direction == "ttb" || direction == "btt") ? (l * size * ((direction == "btt") ? -1 : 1)) : 0;
@@ -388,7 +397,7 @@ module __internal_text_on_cylinder_side(t = default_t,
         //-90 is to get centering at origin
         rotate_z_inner = -90 + rtl_sign * ((ddirection == "ttb" || ddirection == "btt") ? 0
             : (internal_tm_avail
-                ? (tm_width_of_partial_text_string(t, l, size, font, spacing) / (internal_pi2 * radius_here)) * 360
+                ? (tm_width_of_partial_text_string(t, l, size, font, spacing) + tm_width_of_text_char(t[l], size, font, spacing) / 2) / (internal_pi2 * radius_here) * 360
                 : rotation_for_character(size, spacing, radius_here, rotate) * l));
         rotate(rotate_z_inner, [0, 0, 1]) {
             //Positioning - based on (somewhat innacurate) string length
@@ -400,7 +409,7 @@ module __internal_text_on_cylinder_side(t = default_t,
                 : (len(t) - 1) / 2 * wid) * (rotate / 90);
             vert_z_half_text_offset = ((ddirection == "ttb" || ddirection == "btt") || (ccenter == false)) ? 0 : vert_z_half_text_offset_tmp;
             vert_z_char_spiral = internal_tm_avail
-                ? tm_width_of_partial_text_string(t, l, size, font, spacing) * (rotate / 90)
+                ? (tm_width_of_partial_text_string(t, l, size, font, spacing) + tm_width_of_text_char(t[l], size, font, spacing) / 2) * (rotate / 90)
                 : l * (rotate / 90 * wid);
             translate([ radius_here , 0, vert_z_char_offset - vert_z_char_spiral + vert_z_half_text_offset])
 
@@ -549,7 +558,7 @@ module __internal_text_on_sphere_helper(t = default_t,
     
     for(l = [0 : len(t) - 1]) {
         rotate_z_inner = -90 + rtl_sign * ttb_btt_inaction * (internal_tm_avail
-            ? tm_rotation_for_partial_string(t, l, size, font, spacing, r, 0)
+            ? tm_rotation_to_char_center(t, l, size, font, spacing, r)
             : l * rotation_for_character(size, spacing, r, 0));
         translate_sign = (direction == "ttb" || direction == "btt") ? ((direction == "btt") ? 1 : -1)  : 0 ;
         //translate_effect = (direction=="ttb" || direction=="btt") ? 1  :  0 ;
